@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/app/api/auth/[...nextauth]/route";
 import { NextResponse } from "next/server";
+import { ObjectId } from 'mongodb';
 
 /* ---------------- DB CONNECTION ---------------- */
 
@@ -86,6 +87,110 @@ export async function POST(request, { params }) {
       return NextResponse.json(product);
     }
 
+    /*Create Cart */
+    if (path === "cart") {
+      const user = await requireSession();
+      if (!user) {
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      }
+
+      const { product } = await request.json();
+
+      const cart = await db.collection("carts").findOne({
+        userId: user.id,
+      });
+
+
+      if (!cart) {
+        await db.collection("carts").insertOne({
+          userId: user.id,
+          items: [
+            {
+              ...product,
+              quantity: 1,
+            },
+          ],
+          createdAt: new Date().toISOString(),
+        });
+
+        return NextResponse.json({ success: true });
+      }
+
+      const existingItem = cart.items.find(item =>
+        item.id === product.id
+      );
+
+      if (existingItem) {
+        existingItem.quantity += 1;
+      } else {
+        cart.items.push({
+          ...product,
+          quantity: 1,
+        });
+      }
+
+      await db.collection("carts").updateOne(
+        { userId: user.id },
+        { $set: { items: cart.items } }
+      );
+
+      return NextResponse.json({ success: true });
+    }
+
+    /* CART MERGE */
+    if (path === "cart/merge") {
+  const user = await requireSession();
+  if (!user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const { items } = await request.json(); // items from localStorage
+  if (!Array.isArray(items) || items.length === 0) {
+    return NextResponse.json({ success: true });
+  }
+
+  const cartCol = db.collection("carts");
+
+  const userCart =
+    (await cartCol.findOne({ userId: user.id })) ||
+    {
+      userId: user.id,
+      items: [],
+      createdAt: new Date().toISOString(),
+    };
+
+  items.forEach(localItem => {
+    const existing = userCart.items.find(
+      dbItem =>
+        dbItem.id.toString() === localItem.id
+    );
+
+    if (existing) {
+      existing.quantity += localItem.quantity;
+    } else {
+      userCart.items.push({
+        id:localItem.id,
+        name: localItem.name,
+        price: localItem.price,
+        image: localItem.image,
+        processor: localItem.processor,
+        ram: localItem.ram,
+        storage: localItem.storage,
+        quantity: localItem.quantity,
+      });
+    }
+  });
+
+  await cartCol.updateOne(
+    { userId: user.id },
+    { $set: { items: userCart.items } },
+    { upsert: true }
+  );
+
+  return NextResponse.json({ success: true });
+}
+    
+
     /* CREATE ORDER */
     if (path === "orders") {
       const user = await requireSession();
@@ -95,8 +200,9 @@ export async function POST(request, { params }) {
 
       const orderData = await request.json();
       const order = {
-        id: uuidv4(),
+        trackingId : new ObjectId().toString().slice(-8).toUpperCase(),
         userId: user.id,
+        user: user.name,
         ...orderData,
         status: "pending",
         createdAt: new Date().toISOString(),
@@ -165,6 +271,39 @@ export async function GET(request, { params }) {
       return NextResponse.json(product);
     }
 
+    /*Get All Orders */
+    if (path === "admin/orders") {
+      const user = await requireSession();
+      if (!user || user.role !== "admin") {
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      }
+
+      const orders = await db
+        .collection("orders")
+        .find({},{ projection: { _id: 0 } })
+        .sort({ createdAt: -1 })
+        .toArray();
+
+      return NextResponse.json(orders);
+    }
+
+    /*Get CARt */
+
+    if (path === "cart") {
+      const user = await requireSession();
+      if (!user) {
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      }
+
+      const cart = await db.collection("carts").findOne({
+        userId: user.id,
+      });
+
+      return NextResponse.json({
+        items: cart?.items || [],
+      });
+    }
+
     /* GET USER ORDERS */
     if (path === "orders") {
       const user = await requireSession();
@@ -174,12 +313,52 @@ export async function GET(request, { params }) {
 
       const orders = await db
         .collection("orders")
-        .find({ userId: user.id }, { projection: { _id: 0 } })
+        .find({ userId: user.id })
         .sort({ createdAt: -1 })
         .toArray();
 
       return NextResponse.json(orders);
     }
+
+    /* Track Order */
+    if (path.startsWith("orders/track")) {
+  const user = await requireSession();
+  if (!user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const trackingId = path.split("/")[2];
+
+  if (!trackingId) {
+    return NextResponse.json(
+      { error: "Order ID required" },
+      { status: 400 }
+    );
+  }
+
+
+  const order = await db.collection("orders").findOne({
+    trackingId: trackingId,
+    userId: user.id, // same user validation as list
+  });
+
+  if (!order) {
+    return NextResponse.json(
+      { error: "Order not found" },
+      { status: 404 }
+    );
+  }
+
+  return NextResponse.json({
+    id: order._id,
+    status: order.status,
+    total: order.total,
+    date: order.createdAt,
+    trackingId: order.id,
+    items: order.items,
+    shipping: order.shipping,
+  });
+}
 
     /* GET SINGLE ORDER */
 if (path.startsWith("orders/")) {
@@ -215,7 +394,7 @@ if (path.startsWith("orders/")) {
     status: order.status,
     total: order.total,
     date: order.createdAt,
-    trackingId: order.trackingId,
+    trackingId: order.id,
     items: order.items,
     shippingAddress: order.shippingAddress,
   });
@@ -258,6 +437,40 @@ export async function PUT(request, { params }) {
       return NextResponse.json(product);
     }
 
+    if (path === "cart") {
+      const user = await requireSession();
+      if (!user) {
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      }
+
+      const { productId, change } = await request.json();
+
+      const cart = await db.collection("carts").findOne({
+        userId: user.id,
+      });
+
+      if (!cart) {
+        return NextResponse.json({ error: "Cart not found" }, { status: 404 });
+      }
+
+      cart.items = cart.items.map(item => {
+        if (item.id === productId) {
+          return {
+            ...item,
+            quantity: Math.max(1, item.quantity + change),
+          };
+        }
+        return item;
+      });
+
+      await db.collection("carts").updateOne(
+        { userId: user.id },
+        { $set: { items: cart.items } }
+      );
+
+      return NextResponse.json({ success: true });
+    }
+
     return NextResponse.json({ error: "Route not found" }, { status: 404 });
   } catch (error) {
     console.error("API Error:", error);
@@ -282,6 +495,45 @@ export async function DELETE(request, { params }) {
       await db.collection("products").deleteOne({ id: productId });
 
       return NextResponse.json({ message: "Product deleted" });
+    }
+
+    if(path=== "cart/clear"){
+      const user = await requireSession();
+      if(!user){
+        return  NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      }
+
+      await db.collection("carts").deleteOne(
+        { userId: user.id}
+      );
+      return NextResponse.json({ success: true });
+    }
+
+     if (path === "cart") {
+      const user = await requireSession();
+      if (!user) {
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      }
+
+      const { productId } = await request.json();
+      const cart = await db.collection("carts").findOne({
+        userId: user.id,
+      });
+
+      if (!cart) {
+        return NextResponse.json({ error: "Cart not found" }, { status: 404 });
+      }
+
+      cart.items = cart.items.filter(
+        item => !(item.id === productId)
+      );
+
+      await db.collection("carts").updateOne(
+        { userId: user.id },
+        { $set: { items: cart.items } }
+      );
+
+      return NextResponse.json({ success: true });
     }
 
     return NextResponse.json({ error: "Route not found" }, { status: 404 });

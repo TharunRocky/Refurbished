@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import { useSession } from "next-auth/react";
 import {
   ShoppingCart,
   User,
@@ -20,6 +21,7 @@ const Navbar = () => {
   const pathname = usePathname();
   const [cartCount, setCartCount] = useState(0);
   const [isScrolled, setIsScrolled] = useState(false);
+  const { data: session, status } = useSession();
 
   useEffect(() => {
     updateCartCount();
@@ -32,12 +34,42 @@ const Navbar = () => {
       window.removeEventListener("cartUpdated", updateCartCount);
       window.removeEventListener("scroll", handleScroll);
     };
-  }, []);
+  }, [status]);
 
-  const updateCartCount = () => {
-    const cart = JSON.parse(localStorage.getItem("cart") || "[]");
-    setCartCount(cart.reduce((sum, item) => sum + item.quantity, 0));
-  };
+const updateCartCount = async () => {
+  try {
+    // ⛔ wait until auth status is resolved
+    if (status === "loading") return;
+
+    let items = [];
+
+    /* =========================
+       GUEST USER
+    ========================= */
+    if (status === "unauthenticated") {
+      items = JSON.parse(localStorage.getItem("cart") || "[]");
+    }
+
+    /* =========================
+       LOGGED-IN USER
+    ========================= */
+    if (status === "authenticated") {
+      const res = await fetch("/api/cart");
+      if (!res.ok) return;
+
+      const data = await res.json();
+      items = data.items || [];
+    }
+
+    setCartCount(
+      items.reduce((sum, item) => sum + item.quantity, 0)
+    );
+  } catch (error) {
+    console.error("Failed to update cart count", error);
+  }
+};
+
+
 
   const navLinks = [
     { path: "/", label: "Home" },

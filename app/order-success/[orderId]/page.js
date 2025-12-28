@@ -20,7 +20,7 @@ export default function OrderSuccessPage() {
       try {
         setLoading(true);
 
-        const res = await fetch(`/api/orders/${orderId}`);
+        const res = await fetch(`/api/orders/track/${orderId}`);
         if (!res.ok) throw new Error("Order not found");
 
         const data = await res.json();
@@ -105,7 +105,7 @@ export default function OrderSuccessPage() {
                 </div>
                 <div>
                   <p className="text-sm text-gray-600">Tracking ID</p>
-                  <p className="font-semibold">{order.trackingId}</p>
+                  <p className="font-semibold">{orderId}</p>
                 </div>
                 <div>
                   <p className="text-sm text-gray-600">Total Amount</p>
@@ -123,7 +123,7 @@ export default function OrderSuccessPage() {
             </div>
 
             <div className="space-y-3">
-              <Link href={`/track-order/${order.trackingId}`}>
+              <Link href={`/track-order?trackingId=${orderId}`}>
                 <Button className="w-full" size="lg">
                   Track Your Order
                 </Button>

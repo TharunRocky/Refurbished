@@ -37,20 +37,52 @@ export default function Checkout() {
 
   useEffect(() => {
     if (status === 'unauthenticated') {
-      router.push('/login');
+     const currentPath = window.location.pathname + window.location.search;
+      router.push(`/login?callbackUrl=${encodeURIComponent(currentPath)}`);
     } 
 
   }, [status]);
 
 
   useEffect(() => {
-    const cart = JSON.parse(localStorage.getItem("cart") || "[]");
-    if (cart.length === 0) {
-      router.push("/cart");
+  const loadCart = async () => {
+    // 🟡 Guest user
+    if (!session) {
+      console.log("No session");
+
+      const localCart = JSON.parse(
+        localStorage.getItem("cart") || "[]"
+      );
+
+      if (localCart.length === 0) {
+        router.push("/cart");
+        return;
+      }
+
+      setCartItems(localCart);
       return;
     }
-    setCartItems(cart);
-  }, [router]);
+
+    try {
+      const res = await fetch("/api/cart");
+      const data = await res.json();
+
+      const items = data.items || [];
+
+      if (items.length === 0) {
+        router.push("/cart");
+        return;
+      }
+
+      setCartItems(items);
+    } catch (err) {
+      console.error("Failed to load cart", err);
+    }
+  };
+
+  loadCart();
+}, [session, router]);
+
 
   const subtotal = cartItems.reduce(
     (sum, item) => sum + item.price * item.quantity,
@@ -96,13 +128,16 @@ export default function Checkout() {
 
       localStorage.removeItem("cart");
       window.dispatchEvent(new Event("cartUpdated"));
+      await fetch('api//cart/clear', {
+        method: 'DELETE'
+      });
 
       toast({
         title: "Order placed successfully",
-        description: `Order ID: ${order.id}`,
+        description: `Order ID: ${order.trackingId}`,
       });
 
-      router.push(`/order-success/${order.id}`);
+      router.push(`/order-success/${order.trackingId}`);
     } catch {
       toast({
         title: "Order failed",

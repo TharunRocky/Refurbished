@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useSession,signOut } from 'next-auth/react';
 import Link from "next/link";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import {
@@ -17,13 +18,18 @@ import { User, Package, Heart, Settings, LogOut } from "lucide-react";
 
 export default function Account() {
   const router = useRouter();
-
+   const { data: session, status } = useSession();
   const [orders, setOrders] = useState([]);
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    Promise.all([
+    if (status === 'unauthenticated') {
+      const currentPath = window.location.pathname + window.location.search;
+      router.push(`/login?callbackUrl=${encodeURIComponent(currentPath)}`);
+    }
+    else{
+      Promise.all([
       fetch("/api/me").then(r => r.json()),
       fetch("/api/orders").then(r => r.json()),
     ])
@@ -32,14 +38,17 @@ export default function Account() {
         setOrders(ordersData || []);
       })
       .catch(() => {
-        router.push("/login");
+        router.push(`/login?callbackUrl=${encodeURIComponent(currentPath)}`);
       })
       .finally(() => setLoading(false));
-  }, [router]);
+    }
+
+  }, [status,router]);
 
   const handleSignOut = async () => {
-    await fetch("/api/auth/logout");
-    router.push("/");
+    await signOut({
+    callbackUrl: '/', // redirect after logout
+  });
   };
 
   if (loading) {
@@ -136,7 +145,7 @@ export default function Account() {
                               <p className="font-semibold text-lg">
                                 ₹{order.total.toLocaleString("en-IN")}
                               </p>
-                              <Link href={`/track-order/${order.trackingId}`}>
+                              <Link href={`/track-order?trackingId=${order.trackingId}`}>
                                 <Button variant="outline" size="sm">
                                   Track Order
                                 </Button>

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { useSession } from "next-auth/react";
 import {
   Accordion,
   AccordionContent,
@@ -28,6 +29,8 @@ import {
 
 export default function Home() {
   const [products, setProducts] = useState([]);
+  const { data: session, status } = useSession();
+  const [cartItems, setCartItems] = useState([]);
   const [loading, setLoading] = useState(true);
 
   /* =========================
@@ -148,13 +151,76 @@ export default function Home() {
     return Icon ? <Icon className="w-8 h-8" /> : null;
   };
 
-  const addToCart = product => {
+  const saveLocalCart = (cart) => {
+  localStorage.setItem("cart", JSON.stringify(cart));
+  setCartItems(cart);
+  // window.dispatchEvent(new Event("cartUpdated"));
+};
+
+const addToCart = async (product) => {
+  // ⛔ Block while session status is resolving
+  if (status === "loading") return;
+
+  /* =========================
+     GUEST USER → localStorage
+  ========================= */
+  if (!session) {
+    setLoading(true);
+
     const cart = JSON.parse(localStorage.getItem("cart") || "[]");
-    const item = cart.find(i => i.id === product.id);
-    item ? item.quantity++ : cart.push({ ...product, quantity: 1 });
-    localStorage.setItem("cart", JSON.stringify(cart));
+    const existing = cart.find(item => item.id === product.id);
+
+    if (existing) {
+      existing.quantity += 1;
+    } else {
+      cart.push({
+        ...product,
+        quantity: 1,
+      });
+    }
+
+    saveLocalCart(cart); // your helper
     window.dispatchEvent(new Event("cartUpdated"));
-  };
+
+    setLoading(false);
+    return;
+  }
+
+  /* =========================
+     LOGGED-IN USER → DB
+  ========================= */
+  try {
+    setLoading(true);
+
+    const res = await fetch("/api/cart", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        product: {
+          id: product.id,          // ✅ matches backend logic
+          name: product.name,
+          price: product.price,
+          image: product.image,
+          processor: product.processor,
+          ram: product.ram,
+          storage: product.storage,
+        },
+      }),
+    });
+
+    if (!res.ok) {
+      throw new Error("Failed to add to cart");
+    }
+
+    window.dispatchEvent(new Event("cartUpdated"));
+  } catch (err) {
+    console.error("Add to cart error:", err);
+  } finally {
+    setLoading(false);
+  }
+};
+
+
 
   /* =========================
      COMPONENTS

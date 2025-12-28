@@ -7,6 +7,7 @@ import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
+import { useSession } from "next-auth/react";
 import {
   Select,
   SelectContent,
@@ -35,6 +36,8 @@ const API_BASE ="/api";
 export default function Shop() {
   const [products, setProducts] = useState([]);
   const [sortBy, setSortBy] = useState("featured");
+  const { data: session, status } = useSession();
+  const [cartItems, setCartItems] = useState([]);
   const [priceRange, setPriceRange] = useState([0, 100000]);
   const [selectedBrands, setSelectedBrands] = useState([]);
   const [selectedCategories, setSelectedCategories] = useState([]);
@@ -107,22 +110,56 @@ export default function Shop() {
     return result;
   }, [products, selectedBrands, selectedCategories, priceRange, sortBy]);
 
-  /* =========================
-     CART
-  ========================= */
-  const addToCart = (product) => {
-    const cart = JSON.parse(localStorage.getItem("cart") || "[]");
-    const existing = cart.find(i => i.id === product.id);
+ const saveLocalCart = (cart) => {
+  localStorage.setItem("cart", JSON.stringify(cart));
+  setCartItems(cart);
+  window.dispatchEvent(new Event("cartUpdated"));
+};
 
-    if (existing) {
-      existing.quantity += 1;
-    } else {
-      cart.push({ ...product, quantity: 1 });
+  const addToCart = async (product) => {
+    if(!session){
+      setLoading(true);
+      const cart = JSON.parse(localStorage.getItem("cart") || "[]");
+      const existing = cart.find(item => item.id === product.id);
+      if (existing) {
+        existing.quantity += 1;
+      } else {
+        cart.push({
+          ...product,
+          quantity: 1,
+        });
+      }
+      saveLocalCart(cart);
+      setLoading(false);
+      return;
+    }
+  try {
+    const res = await fetch("/api/cart", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        product: {
+          id: product.id,        // MUST match DB ObjectId
+          name: product.name,
+          price: product.price,
+          image: product.image,
+          processor: product.processor,
+          ram: product.ram,
+          storage: product.storage,
+        },
+      }),
+    });
+
+    if (!res.ok) {
+      throw new Error("Failed to add to cart");
     }
 
-    localStorage.setItem("cart", JSON.stringify(cart));
+    // keep your existing UI listeners working
     window.dispatchEvent(new Event("cartUpdated"));
-  };
+  } catch (error) {
+    console.error("Add to cart error:", error);
+  }
+};
 
   /* =========================
      FILTER HELPERS

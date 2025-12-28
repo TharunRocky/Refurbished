@@ -1,11 +1,13 @@
 "use client";
 
 import { signIn } from "next-auth/react";
-import { useRouter } from "next/navigation";
+import { useSearchParams,useRouter } from "next/navigation";
 import { useState } from "react";
 
 export default function LoginPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+
   const [isRegister, setIsRegister] = useState(false);
 
   const [name, setName] = useState("");
@@ -13,6 +15,8 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+
+   const callbackUrl = searchParams.get("callbackUrl") || "/account";
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -36,18 +40,43 @@ export default function LoginPage() {
       }
     }
 
+    const mergeGuestCart = async () => {
+  const localCart = JSON.parse(
+    localStorage.getItem("cart") || "[]"
+  );
+
+  if (localCart.length === 0) return;
+
+  try {
+    await fetch("/api/cart/merge", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ items: localCart }),
+    });
+
+    // 🧹 clear guest cart
+    localStorage.removeItem("cart");
+    window.dispatchEvent(new Event("cartUpdated"));
+  } catch (err) {
+    console.error("Cart merge failed", err);
+  }
+};
+
+
     // LOGIN (after register or direct login)
     const loginRes = await signIn("credentials", {
       email,
       password,
       redirect: false,
+      callbackUrl, // 👈 important
     });
 
-    if (loginRes.error) {
+    if (loginRes?.error) {
       setError(loginRes.error);
       setLoading(false);
     } else {
-      router.push("/checkout");
+      mergeGuestCart();
+      router.push(callbackUrl);
     }
   };
 

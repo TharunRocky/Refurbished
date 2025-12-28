@@ -13,46 +13,165 @@ import {
   ShoppingBag,
   ArrowRight,
 } from "lucide-react";
+import { useSession } from 'next-auth/react';
 
 export default function Cart() {
   const router = useRouter();
+   const { data: session, status } = useSession();
   const [cartItems, setCartItems] = useState([]);
+  const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    loadCart();
-    window.addEventListener("cartUpdated", loadCart);
-    return () => window.removeEventListener("cartUpdated", loadCart);
-  }, []);
+  /* =========================
+     LOAD CART FROM DB
+  ========================= */
+  const loadCart = async () => {
 
-  const loadCart = () => {
-    const cart = JSON.parse(localStorage.getItem("cart") || "[]");
-    setCartItems(cart);
-  };
-
-  const updateQuantity = (id, change) => {
-    const cart = JSON.parse(localStorage.getItem("cart") || "[]");
-    const item = cart.find(i => i.id === id);
-
-    if (item) {
-      item.quantity = Math.max(1, item.quantity + change);
-      localStorage.setItem("cart", JSON.stringify(cart));
-      loadCart();
+    if(!session){
+      setLoading(true);
+      const cart = JSON.parse(localStorage.getItem("cart") || "[]");
+      setCartItems(cart);
+      setLoading(false);
+      return;
+    }
+    try {
+      setLoading(true);
+      const res = await fetch("/api/cart");
+      const data = await res.json();
+      setCartItems(data.items || []);
+    } catch (err) {
+      console.error("Failed to load cart", err);
+    } finally {
+      setLoading(false);
     }
   };
 
-  const removeItem = (id) => {
-    const cart = JSON.parse(localStorage.getItem("cart") || "[]");
-    const filtered = cart.filter(i => i.id !== id);
-    localStorage.setItem("cart", JSON.stringify(filtered));
+  useEffect(() => {
     loadCart();
-  };
+  }, []);
+
+  const saveLocalCart = (cart) => {
+  localStorage.setItem("cart", JSON.stringify(cart));
+  setCartItems(cart);
+};
+
+  /* =========================
+     UPDATE QUANTITY (DB)
+  ========================= */
+  const updateQuantity = async (id, change) => {
+  // ⛔ wait until auth status is resolved
+  if (status === "loading") return;
+
+  if (status === "unauthenticated") {
+    setLoading(true);
+
+    const cart = JSON.parse(localStorage.getItem("cart") || "[]");
+    const item = cart.find(i => i.id === id);
+
+    if (!item) {
+      setLoading(false);
+      return;
+    }
+
+    item.quantity = Math.max(1, item.quantity + change);
+
+    saveLocalCart(cart);
+    window.dispatchEvent(new Event("cartUpdated"));
+
+    setLoading(false);
+    return;
+  }
+
+  try {
+    setLoading(true);
+
+    const res = await fetch("/api/cart", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        productId: id,
+        change,
+      }),
+    });
+
+    if (!res.ok) {
+      throw new Error("Failed to update quantity");
+    }
+
+    await loadCart(); 
+    window.dispatchEvent(new Event("cartUpdated"));
+  } catch (err) {
+    console.error("Quantity update failed", err);
+  } finally {
+    setLoading(false);
+  }
+};
+
+
+  /* =========================
+     REMOVE ITEM (DB)
+  ========================= */
+ const removeItem = async (id) => {
+  // ⛔ wait until auth state is resolved
+  if (status === "loading") return;
+
+  /* =========================
+     GUEST USER → localStorage
+  ========================= */
+  if (status === "unauthenticated") {
+    setLoading(true);
+
+    const cart = JSON.parse(localStorage.getItem("cart") || "[]");
+    const updated = cart.filter(item => item.id !== id);
+
+    saveLocalCart(updated);
+    window.dispatchEvent(new Event("cartUpdated"));
+
+    setLoading(false);
+    return;
+  }
+
+  /* =========================
+     LOGGED-IN USER → DB
+  ========================= */
+  try {
+    setLoading(true);
+
+    const res = await fetch("/api/cart", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ productId: id }),
+    });
+
+    if (!res.ok) {
+      throw new Error("Failed to remove item");
+    }
+
+    await loadCart(); // DB refresh
+    window.dispatchEvent(new Event("cartUpdated"));
+  } catch (err) {
+    console.error("Remove item failed", err);
+  } finally {
+    setLoading(false);
+  }
+};
 
   const subtotal = cartItems.reduce(
     (sum, item) => sum + item.price * item.quantity,
     0
   );
-  const shipping = 0;
-  const total = subtotal + shipping;
+
+  const total = subtotal;
+
+  /* =========================
+     LOADING STATE
+  ========================= */
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <p className="text-lg font-semibold">Loading cart...</p>
+      </div>
+    );
+  }
 
   /* =========================
      EMPTY CART
@@ -179,11 +298,6 @@ export default function Cart() {
                   </span>
                 </div>
 
-                <div className="flex justify-between">
-                  <span className="text-gray-600">Shipping</span>
-                  <span className="font-semibold text-green-600">FREE</span>
-                </div>
-
                 <Separator />
 
                 <div className="flex justify-between text-lg">
@@ -212,7 +326,6 @@ export default function Cart() {
               </CardFooter>
             </Card>
 
-            {/* Trust Badges */}
             <Card className="mt-4">
               <CardContent className="p-6 space-y-3 text-sm">
                 <div className="flex items-center gap-3">
