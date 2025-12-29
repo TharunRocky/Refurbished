@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -27,6 +27,14 @@ const STATUS_FLOW = [
 ];
 
 export default function TrackOrder() {
+  return (
+    <Suspense fallback={<div className="p-16 text-center">Loading...</div>}>
+      <TrackOrderInner />
+    </Suspense>
+  );
+}
+
+function TrackOrderInner() {
   const searchParams = useSearchParams();
   const paramTrackingId = searchParams.get("trackingId") || "";
 

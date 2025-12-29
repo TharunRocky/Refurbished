@@ -2,9 +2,18 @@
 
 import { signIn } from "next-auth/react";
 import { useSearchParams,useRouter } from "next/navigation";
-import { useState } from "react";
+import { Suspense, useState } from "react";
 
 export default function LoginPage() {
+  return (
+    <Suspense fallback={<div className="p-16 text-center">Loading...</div>}>
+      <LoginPageInner />
+    </Suspense>
+  );
+}
+
+
+function LoginPageInner() {
   const router = useRouter();
   const searchParams = useSearchParams();
 

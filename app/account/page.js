@@ -179,7 +179,7 @@ export default function Account() {
           </Card>
 
           {/* Main Content */}
-          <div className="lg:col-span-2">
+          <div className="lg:col-span-3">
             <Tabs defaultValue="orders" className="w-full">
               <TabsList className="grid w-full grid-cols-2">
                 <TabsTrigger value="orders">Orders</TabsTrigger>
