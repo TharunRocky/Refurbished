@@ -15,6 +15,17 @@ import {
 
 const API_BASE = "/api";
 
+/* =========================
+   STATUS FLOW (SINGLE SOURCE)
+========================= */
+const STATUS_FLOW = [
+  { key: "confirmed", label: "Order Placed", icon: CheckCircle },
+  { key: "processing", label: "Processing", icon: Clock },
+  { key: "shipped", label: "Shipped", icon: Package },
+  { key: "in_transit", label: "In Transit", icon: Truck },
+  { key: "delivered", label: "Delivered", icon: CheckCircle },
+];
+
 export default function TrackOrder() {
   const searchParams = useSearchParams();
   const paramTrackingId = searchParams.get("trackingId") || "";
@@ -63,31 +74,30 @@ export default function TrackOrder() {
   }, [paramTrackingId]);
 
   /* =========================
-     STATUS STEPS
+     TIMELINE BUILDER
   ========================= */
-  const getStatusSteps = (status) => [
-    { label: "Order Placed", icon: CheckCircle, completed: true },
-    {
-      label: "Processing",
-      icon: Clock,
-      completed: ["Processing", "Shipped", "In Transit", "Delivered"].includes(status),
-    },
-    {
-      label: "Shipped",
-      icon: Package,
-      completed: ["Shipped", "In Transit", "Delivered"].includes(status),
-    },
-    {
-      label: "In Transit",
-      icon: Truck,
-      completed: ["In Transit", "Delivered"].includes(status),
-    },
-    {
-      label: "Delivered",
-      icon: CheckCircle,
-      completed: status === "Delivered",
-    },
-  ];
+ const buildTimeline = (status) => {
+  const normalizedStatus = status?.toLowerCase();
+
+  // If order is cancelled → stop timeline
+  if (normalizedStatus === "cancelled") {
+    return STATUS_FLOW.map(step => ({
+      ...step,
+      completed: false,
+    }));
+  }
+
+  const currentIndex = STATUS_FLOW.findIndex(
+    s => s.key === normalizedStatus
+  );
+
+  return STATUS_FLOW.map((step, index) => ({
+    ...step,
+    completed: index <= currentIndex,
+  }));
+};
+
+  
 
   return (
     <div className="min-h-screen py-16">
@@ -138,18 +148,30 @@ export default function TrackOrder() {
                           Tracking ID: {order.trackingId}
                         </p>
                       </div>
-                      <span className="px-4 py-2 bg-blue-100 text-blue-800 rounded-full font-semibold">
-                        {order.status}
-                      </span>
+
+                      <span
+  className={`px-4 py-2 rounded-full font-semibold capitalize ${
+    order.status === "cancelled"
+      ? "bg-red-100 text-red-800"
+      : "bg-blue-100 text-blue-800"
+  }`}
+>
+  {order.status.replace("_", " ")}
+</span>
                     </div>
                   </CardHeader>
 
                   <CardContent>
                     {/* Timeline */}
+                    {order.status === "cancelled" && (
+  <div className="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg text-red-700">
+    This order has been cancelled.
+  </div>
+)}
                     <div className="mb-8">
                       <h3 className="font-semibold mb-6">Order Timeline</h3>
                       <div className="space-y-6">
-                        {getStatusSteps(order.status).map((step, idx) => {
+                        {buildTimeline(order.status).map((step, idx) => {
                           const Icon = step.icon;
                           return (
                             <div key={idx} className="flex gap-4">
@@ -163,7 +185,11 @@ export default function TrackOrder() {
                                 <Icon className="w-6 h-6" />
                               </div>
                               <div className="pt-2">
-                                <h4 className={`font-semibold ${step.completed ? "" : "text-gray-400"}`}>
+                                <h4
+                                  className={`font-semibold ${
+                                    step.completed ? "" : "text-gray-400"
+                                  }`}
+                                >
                                   {step.label}
                                 </h4>
                               </div>

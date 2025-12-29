@@ -54,7 +54,6 @@ export default function LoginPage() {
       body: JSON.stringify({ items: localCart }),
     });
 
-    // 🧹 clear guest cart
     localStorage.removeItem("cart");
     window.dispatchEvent(new Event("cartUpdated"));
   } catch (err) {

@@ -204,7 +204,7 @@ export async function POST(request, { params }) {
         userId: user.id,
         user: user.name,
         ...orderData,
-        status: "pending",
+        status: "confirmed",
         createdAt: new Date().toISOString(),
       };
 
@@ -436,6 +436,74 @@ export async function PUT(request, { params }) {
 
       return NextResponse.json(product);
     }
+
+     if (path === "me") {
+      const user = await requireSession();
+      if (!user || user.role !== "admin") {
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      }
+      const body = await request.json();
+
+    const { firstName, lastName, phone, address } = body;
+
+    const { db } = await connectToDatabase();
+
+    await db.collection("users").updateOne(
+      { email: user.email },
+      {
+        $set: {
+          firstName,
+          lastName,
+          phone,
+          address: {
+            street: address?.street || "",
+            city: address?.city || "",
+            state: address?.state || "",
+            pincode: address?.pincode || "",
+          },
+          updatedAt: new Date(),
+        },
+      }
+    );
+
+    const updatedUser = await db.collection("users").findOne(
+      { email: user.email },
+      { projection: { _id: 0, password: 0 } }
+    );
+    return NextResponse.json(updatedUser);
+    }
+
+    if (path === "admin/orders/update-status") {
+      const user = await requireSession();
+      if (!user || user.role !== "admin") {
+        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      }
+
+      const { orderId, status } = await request.json();
+
+      if (!orderId || !status) {
+        return NextResponse.json(
+          { error: "orderId and status are required" },
+          { status: 400 }
+        );
+      }
+
+      await db.collection("orders").updateOne(
+        { trackingId: orderId },
+        { $set: { status, updatedAt: new Date() } }
+      );
+
+      const updatedOrder = await db.collection("orders").findOne(
+        { trackingId: orderId },
+        { projection: { _id: 0 } }
+      );
+
+      return NextResponse.json({
+        success: true,
+        order: updatedOrder,
+      });
+    }
+
 
     if (path === "cart") {
       const user = await requireSession();

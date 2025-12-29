@@ -158,12 +158,9 @@ export default function Home() {
 };
 
 const addToCart = async (product) => {
-  // ⛔ Block while session status is resolving
+  
   if (status === "loading") return;
 
-  /* =========================
-     GUEST USER → localStorage
-  ========================= */
   if (!session) {
     setLoading(true);
 
@@ -186,9 +183,6 @@ const addToCart = async (product) => {
     return;
   }
 
-  /* =========================
-     LOGGED-IN USER → DB
-  ========================= */
   try {
     setLoading(true);
 
@@ -239,13 +233,13 @@ const addToCart = async (product) => {
   const ProductCard = ({ product }) => (
     <Card className="group overflow-hidden hover:shadow-xl transition-all">
       <CardHeader className="p-0 relative">
-        <Link href={`/product/${product.id}`}>
+        {/* <Link href={`/product/${product.id}`}> */}
           <img
             src={product.image}
             alt={product.name}
             className="aspect-square w-full object-cover group-hover:scale-110 transition"
           />
-        </Link>
+        {/* </Link> */}
 
         <div className="absolute top-3 left-3 flex gap-2">
           {product.isSale && <Badge variant="destructive">Sale</Badge>}

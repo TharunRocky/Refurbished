@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useSession,signOut } from 'next-auth/react';
 import Link from "next/link";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import OrderInvoice from "@/components/orderInvoice";
 import {
   Tabs,
   TabsContent,
@@ -22,33 +23,102 @@ export default function Account() {
   const [orders, setOrders] = useState([]);
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [selectedOrder, setSelectedOrder] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [formData, setFormData] = useState({
+    firstName: "",
+    lastName: "",
+    email: "",
+    phone: "",
+    address: {
+      street: "",
+      city: "",
+      state: "",
+      pincode: "",
+    },
+  });
 
-  useEffect(() => {
-    if (status === 'unauthenticated') {
-      const currentPath = window.location.pathname + window.location.search;
+
+ useEffect(() => {
+    if (status === "unauthenticated") {
+      const currentPath =
+        window.location.pathname + window.location.search;
       router.push(`/login?callbackUrl=${encodeURIComponent(currentPath)}`);
+      return;
     }
-    else{
-      Promise.all([
+
+    Promise.all([
       fetch("/api/me").then(r => r.json()),
       fetch("/api/orders").then(r => r.json()),
     ])
       .then(([userData, ordersData]) => {
         setUser(userData);
         setOrders(ordersData || []);
-      })
-      .catch(() => {
-        router.push(`/login?callbackUrl=${encodeURIComponent(currentPath)}`);
+
+        setFormData({
+          firstName: userData?.firstName || "",
+          lastName: userData?.lastName || "",
+          email: userData?.email || "",
+          phone: userData?.phone || "",
+          address: {
+            street: userData?.address?.street || "",
+            city: userData?.address?.city || "",
+            state: userData?.address?.state || "",
+            pincode: userData?.address?.pincode || "",
+          },
+        });
       })
       .finally(() => setLoading(false));
-    }
+  }, [status, router]);
 
-  }, [status,router]);
 
   const handleSignOut = async () => {
     await signOut({
     callbackUrl: '/', // redirect after logout
   });
+  };
+
+  const handleChange = (e) => {
+    const { name, value } = e.target;
+
+    if (name.includes(".")) {
+      const [parent, child] = name.split(".");
+      setFormData(prev => ({
+        ...prev,
+        [parent]: {
+          ...prev[parent],
+          [child]: value,
+        },
+      }));
+    } else {
+      setFormData(prev => ({
+        ...prev,
+        [name]: value,
+      }));
+    }
+  };
+
+  const handleProfileUpdate = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+
+    try {
+      const res = await fetch("/api/me", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(formData),
+      });
+
+      if (!res.ok) throw new Error();
+
+      const updatedUser = await res.json();
+      setUser(updatedUser);
+      alert("Profile updated successfully");
+    } catch {
+      alert("Failed to update profile");
+    } finally {
+      setSaving(false);
+    }
   };
 
   if (loading) {
@@ -90,12 +160,12 @@ export default function Account() {
                 <a className="flex items-center gap-3 p-3 rounded-lg hover:bg-gray-100">
                   <Package className="w-5 h-5" /> Orders
                 </a>
-                <a className="flex items-center gap-3 p-3 rounded-lg hover:bg-gray-100">
+                {/* <a className="flex items-center gap-3 p-3 rounded-lg hover:bg-gray-100">
                   <Heart className="w-5 h-5" /> Wishlist
-                </a>
-                <a className="flex items-center gap-3 p-3 rounded-lg hover:bg-gray-100">
+                </a> */}
+                {/* <a className="flex items-center gap-3 p-3 rounded-lg hover:bg-gray-100">
                   <Settings className="w-5 h-5" /> Settings
-                </a>
+                </a> */}
 
                 <button
                   onClick={handleSignOut}
@@ -109,12 +179,12 @@ export default function Account() {
           </Card>
 
           {/* Main Content */}
-          <div className="lg:col-span-3">
+          <div className="lg:col-span-2">
             <Tabs defaultValue="orders" className="w-full">
-              <TabsList className="grid w-full grid-cols-3">
+              <TabsList className="grid w-full grid-cols-2">
                 <TabsTrigger value="orders">Orders</TabsTrigger>
                 <TabsTrigger value="profile">Profile</TabsTrigger>
-                <TabsTrigger value="wishlist">Wishlist</TabsTrigger>
+                {/* <TabsTrigger value="wishlist">Wishlist</TabsTrigger> */}
               </TabsList>
 
               {/* Orders */}
@@ -134,14 +204,36 @@ export default function Account() {
                                   Order #{order.id}
                                 </p>
                                 <p className="text-sm text-gray-600">
-                                  {new Date(order.date).toLocaleDateString()}
+                                  {new Date(order.createdAt).toLocaleDateString()}
                                 </p>
                               </div>
                               <span className="px-3 py-1 rounded-full text-sm font-medium bg-blue-100 text-blue-800">
                                 {order.status}
                               </span>
                             </div>
-                            <div className="flex justify-between items-center">
+                            <div className="flex justify-between items-center gap-2">
+  <p className="font-semibold text-lg">
+    ₹{order.total.toLocaleString("en-IN")}
+  </p>
+
+  <div className="flex gap-2">
+    <Button
+      variant="outline"
+      size="sm"
+      onClick={() => setSelectedOrder(order)}
+    >
+      Download Invoice
+    </Button>
+
+    <Link href={`/track-order?trackingId=${order.trackingId}`}>
+      <Button variant="outline" size="sm">
+        Track Order
+      </Button>
+    </Link>
+  </div>
+</div>
+
+                            {/* <div className="flex justify-between items-center">
                               <p className="font-semibold text-lg">
                                 ₹{order.total.toLocaleString("en-IN")}
                               </p>
@@ -150,7 +242,7 @@ export default function Account() {
                                   Track Order
                                 </Button>
                               </Link>
-                            </div>
+                            </div> */}
                           </div>
                         ))}
                       </div>
@@ -165,107 +257,109 @@ export default function Account() {
                     )}
                   </CardContent>
                 </Card>
+                {selectedOrder && (
+  <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center">
+    <div className="bg-white rounded-lg w-full max-w-4xl max-h-[90vh] overflow-y-auto p-6">
+      <div className="flex justify-end mb-4">
+        <Button
+          variant="ghost"
+          onClick={() => setSelectedOrder(null)}
+        >
+          Close ✕
+        </Button>
+      </div>
+
+      <OrderInvoice order={selectedOrder} />
+    </div>
+  </div>
+)}
+
               </TabsContent>
 
               {/* Profile */}
-              <TabsContent value="profile">
-  <Card>
-    <CardHeader>
-      <h2 className="text-2xl font-bold">Profile Information</h2>
-    </CardHeader>
+            <TabsContent value="profile">
+                <Card>
+                  <CardHeader>
+                    <h2 className="text-2xl font-bold">
+                      Profile Information
+                    </h2>
+                  </CardHeader>
 
-    <CardContent>
-      <form className="space-y-4">
+                  <CardContent>
+                    <form
+                      className="space-y-4"
+                      onSubmit={handleProfileUpdate}
+                    >
+                      <div className="grid md:grid-cols-2 gap-4">
+                        <div>
+                          <Label>First Name</Label>
+                          <Input
+                            name="firstName"
+                            value={formData.firstName}
+                            onChange={handleChange}
+                          />
+                        </div>
+                        <div>
+                          <Label>Last Name</Label>
+                          <Input
+                            name="lastName"
+                            value={formData.lastName}
+                            onChange={handleChange}
+                          />
+                        </div>
+                      </div>
 
-        {/* First / Last Name */}
-        <div className="grid md:grid-cols-2 gap-4">
-          <div className="space-y-1">
-            <Label htmlFor="firstName">First Name</Label>
-            <Input
-              id="firstName"
-              value={user.firstName}
-              readOnly
-            />
-          </div>
+                      <Label>Email</Label>
+                      <Input value={formData.email} readOnly />
 
-          <div className="space-y-1">
-            <Label htmlFor="lastName">Last Name</Label>
-            <Input
-              id="lastName"
-              value={user.lastName}
-              readOnly
-            />
-          </div>
-        </div>
+                      <Label>Phone</Label>
+                      <Input
+                        name="phone"
+                        value={formData.phone}
+                        onChange={handleChange}
+                      />
 
-        {/* Email */}
-        <div className="space-y-1">
-          <Label htmlFor="email">Email</Label>
-          <Input
-            id="email"
-            type="email"
-            value={user.email}
-            readOnly
-          />
-        </div>
+                      <Label>Street</Label>
+                      <Input
+                        name="address.street"
+                        value={formData.address.street}
+                        onChange={handleChange}
+                      />
 
-        {/* Phone */}
-        <div className="space-y-1">
-          <Label htmlFor="phone">Phone Number</Label>
-          <Input
-            id="phone"
-            value={user.phone || ""}
-            readOnly
-          />
-        </div>
+                      <div className="grid md:grid-cols-3 gap-4">
+                        <Input
+                          placeholder="City"
+                          name="address.city"
+                          value={formData.address.city}
+                          onChange={handleChange}
+                        />
+                        <Input
+                          placeholder="State"
+                          name="address.state"
+                          value={formData.address.state}
+                          onChange={handleChange}
+                        />
+                        <Input
+                          placeholder="Pincode"
+                          name="address.pincode"
+                          value={formData.address.pincode}
+                          onChange={handleChange}
+                        />
+                      </div>
 
-        {/* Street Address */}
-        <div className="space-y-1">
-          <Label htmlFor="street">Street Address</Label>
-          <Input
-            id="street"
-            value={user.address?.street || ""}
-            readOnly
-          />
-        </div>
-
-        {/* City / State / Pincode */}
-        <div className="grid md:grid-cols-3 gap-4">
-          <div className="space-y-1">
-            <Label htmlFor="city">City</Label>
-            <Input
-              id="city"
-              value={user.address?.city || ""}
-              readOnly
-            />
-          </div>
-
-          <div className="space-y-1">
-            <Label htmlFor="state">State</Label>
-            <Input
-              id="state"
-              value={user.address?.state || ""}
-              readOnly
-            />
-          </div>
-
-          <div className="space-y-1">
-            <Label htmlFor="pincode">Pincode</Label>
-            <Input
-              id="pincode"
-              value={user.address?.pincode || ""}
-              readOnly
-            />
-          </div>
-        </div>
-
-      </form>
-    </CardContent>
-  </Card>
-</TabsContent>
+                      <div className="pt-4 border-t flex justify-end">
+                        <Button type="submit" disabled={saving}>
+                          {saving ? "Saving..." : "Update Profile"}
+                        </Button>
+                      </div>
+                    </form>
+                  </CardContent>
+                </Card>
+              </TabsContent>
 
 
-              {/* Wishlist */}
+
+              {/* Wishlist
               <TabsContent value="wishlist">
                 <Card>
                   <CardHeader>
@@ -279,7 +373,7 @@ export default function Account() {
                     </Link>
                   </CardContent>
                 </Card>
-              </TabsContent>
+              </TabsContent> */}
 
             </Tabs>
           </div>

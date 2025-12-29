@@ -34,6 +34,30 @@ export default function Checkout() {
     country: "India",
   });
 
+  useEffect(() => {
+  const fetchUser = async () => {
+    try {
+      const res = await fetch("/api/me");
+      const userData = await res.json();
+
+      setFormData({
+        fullName: `${userData.firstName || ""} ${userData.lastName || ""}`.trim(),
+        email: userData.email || "",
+        phone: userData.phone || "",
+        address: userData.address?.street || "",
+        city: userData.address?.city || "",
+        state: userData.address?.state || "",
+        pincode: userData.address?.pincode || "",
+        country: userData.address?.country || "India",
+      });
+    } catch (error) {
+      console.error("Failed to fetch user data", error);
+    }
+  };
+
+  fetchUser();
+}, []);
+
 
   useEffect(() => {
     if (status === 'unauthenticated') {

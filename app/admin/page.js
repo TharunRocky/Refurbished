@@ -78,9 +78,28 @@ export default function AdminPage() {
   /* ======================
      PRODUCT SUBMIT
   ====================== */
+
+  const updateOrderStatus = async (orderId, status) => {
+  try {
+    const res = await fetch("/api/admin/orders/update-status", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ orderId, status }),
+    });
+
+    if (!res.ok) throw new Error("Failed");
+
+    alert("Order status updated successfully");
+  } catch (error) {
+    alert("Failed to update order status");
+  }
+};
+
+
   const handleProductSubmit = async (e) => {
     e.preventDefault();
     const formData = new FormData(e.target);
+    
 
     const productData = {
       name: formData.get('name'),
@@ -129,6 +148,15 @@ export default function AdminPage() {
     setEditingProduct(null);
     loadProducts();
   };
+
+  const CATEGORY_OPTIONS = [
+  "Business Laptop",
+  "Mobile Workstation",
+  "Gaming Laptop",
+  "2-in-1 Laptop",
+  "Ultrabokk"
+];
+
 
   /* ======================
      DELETE PRODUCT
@@ -188,9 +216,9 @@ export default function AdminPage() {
             <TabsTrigger value="orders">
               <Package className="h-4 w-4 mr-2" /> Orders
             </TabsTrigger>
-            <TabsTrigger value="users">
+            {/* <TabsTrigger value="users">
               <Users className="h-4 w-4 mr-2" /> Users
-            </TabsTrigger>
+            </TabsTrigger> */}
           </TabsList>
 
           {/* PRODUCTS */}
@@ -242,38 +270,78 @@ export default function AdminPage() {
           </TabsContent>
 
           {/* ORDERS */}
-          <TabsContent value="orders">
-            <Card>
-              <CardHeader>
-                <CardTitle>Orders</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>ID</TableHead>
-                      <TableHead>User</TableHead>
-                      <TableHead>Total</TableHead>
-                      <TableHead>Status</TableHead>
+         <TabsContent value="orders">
+          <Card>
+            <CardHeader>
+              <CardTitle>Orders</CardTitle>
+            </CardHeader>
+
+            <CardContent>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>ID</TableHead>
+                    <TableHead>OrderDate</TableHead>
+                    <TableHead>User</TableHead>
+                    <TableHead>Total</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead>Action</TableHead>
+                  </TableRow>
+                </TableHeader>
+
+                <TableBody>
+                  {orders.map((o) => (
+                    <TableRow key={o.trackingId}>
+                      <TableCell>{o.trackingId}</TableCell>
+                      <TableCell> {new Date(o.createdAt).toLocaleDateString()}</TableCell>
+                      <TableCell>{o.user}</TableCell>
+                      <TableCell>₹{o.total}</TableCell>
+
+                      {/* Status Dropdown */}
+                      <TableCell>
+                        <select
+                          value={o.status}
+                          onChange={(e) =>
+                            setOrders(prev =>
+                              prev.map(order =>
+                                order.trackingId === o.trackingId
+                                  ? { ...order, status: e.target.value }
+                                  : order
+                              )
+                            )
+                          }
+                          className="border rounded-md px-2 py-1 text-sm"
+                        >
+                          <option value="confirmed">Order Placed</option>
+                          <option value="processing">Processing</option>
+                          <option value="shipped">Shipped</option>
+                          <option value="in_transit">In Transit</option>
+                          <option value="delivered">Delivered</option>
+                          <option value="cancelled">Cancelled</option>
+                        </select>
+                      </TableCell>
+
+                      {/* Update Button */}
+                      <TableCell>
+                        <Button
+                          size="sm"
+                          onClick={() => updateOrderStatus(o.trackingId, o.status)}
+                        >
+                          Update
+                        </Button>
+                      </TableCell>
                     </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {orders.map((o) => (
-                      <TableRow key={o.id}>
-                        <TableCell>{o.trackingId}</TableCell>
-                        <TableCell>{o.user}</TableCell>
-                        <TableCell>₹{o.total}</TableCell>
-                        <TableCell><Badge>{o.status}</Badge></TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </CardContent>
-            </Card>
-          </TabsContent>
+                  ))}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+
 
           {/* USERS */}
-          <TabsContent value="users">
+          {/* <TabsContent value="users">
             <Card>
               <CardHeader>
                 <CardTitle>Users</CardTitle>
@@ -301,68 +369,138 @@ export default function AdminPage() {
                 </Table>
               </CardContent>
             </Card>
-          </TabsContent>
+          </TabsContent> */}
         </Tabs>
       </div>
 
       {/* PRODUCT DIALOG */}
-      <Dialog open={isProductDialogOpen} onOpenChange={setIsProductDialogOpen}>
-        <DialogContent className="max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>{editingProduct ? 'Edit Product' : 'Add Product'}</DialogTitle>
-            <DialogDescription>Fill product details</DialogDescription>
-          </DialogHeader>
+     <Dialog open={isProductDialogOpen} onOpenChange={setIsProductDialogOpen}>
+  <DialogContent className="max-w-2xl max-h-[90vh] overflow-hidden p-0">
 
-          <form onSubmit={handleProductSubmit} className="grid grid-cols-2 gap-4">
-            {['name','brand','processor','ram','storage','warranty','condition','image','screen','category','rating','review','graphic'].map((f) => (
-              <div key={f}>
-                <Label>{f}</Label>
-                <Input name={f} defaultValue={editingProduct?.[f]} />
-              </div>
-            ))}
-            {/* <Label htmlFor="price">Price (₹)</Label>
-            <Input name="price" type="number" placeholder="Price" defaultValue={editingProduct?.price} />
-            <Label htmlFor="originalPrice">Original Price (₹)</Label>
-            <Input name="originalPrice" type="number" placeholder="Original Price" defaultValue={editingProduct?.originalPrice} /> */}
-            {/* <Input name="stock" type="number" placeholder="Stock" defaultValue={editingProduct?.stock || 10} /> */}
-            {/* <textarea name="description" id="description" defaultValue={editingProduct?.description || ""} placeholder="Enter Product Description" /> */}
-            <div>
-  <Label htmlFor="price">Price (₹)</Label>
-  <Input
-    id="price"
-    name="price"
-    type="number"
-    defaultValue={editingProduct?.price}
-  />
-</div>
+    {/* Header */}
+    <DialogHeader className="p-6 border-b">
+      <DialogTitle className="text-xl font-semibold">
+        {editingProduct ? "Edit Product" : "Add Product"}
+      </DialogTitle>
+      <DialogDescription>
+        Fill product details
+      </DialogDescription>
+    </DialogHeader>
 
-            <div>
-  <Label htmlFor="originalPrice">Original Price (₹)</Label>
-  <Input
-    id="originalPrice"
-    name="originalPrice"
-    type="number"
-    defaultValue={editingProduct?.originalPrice}
-  />
-</div>
+    {/* Scrollable Content */}
+    <div className="overflow-y-auto px-6 py-4 max-h-[calc(90vh-160px)]">
 
-            <div className="col-span-2">
-              <Label htmlFor="description">Product Description</Label>
-              <textarea
-                id="description"
-                name="description"
-                defaultValue={editingProduct?.description || ""}
-                placeholder="Enter Product Description"
-                className="w-full min-h-[120px] rounded-md border border-input bg-background px-3 py-2 text-sm resize-none"
-              />
-          </div>
-            <div className="col-span-2 flex justify-end gap-2">
-              <Button type="button" variant="outline" onClick={() => setIsProductDialogOpen(false)}>Cancel</Button>
-              <Button type="submit">{editingProduct ? 'Update' : 'Add'}</Button>
-            </div>
-          </form>
-        </DialogContent>
-      </Dialog>
+        <form onSubmit={handleProductSubmit} className="grid grid-cols-2 gap-4">
+
+    {/* Text Inputs */}
+    {[
+      { name: "name", label: "Product Name" },
+      { name: "brand", label: "Brand" },
+      { name: "processor", label: "Processor" },
+      { name: "ram", label: "RAM" },
+      { name: "storage", label: "Storage" },
+      { name: "warranty", label: "Warranty" },
+      { name: "condition", label: "Condition" },
+      { name: "image", label: "Product Image URL" },
+      { name: "screen", label: "Screen Size" },
+      { name: "rating", label: "Rating" },
+      { name: "review", label: "Review Count" },
+      { name: "graphic", label: "Graphics Card" },
+    ].map(({ name, label }) => (
+      <div key={name} className="space-y-1">
+        <Label className="text-sm font-medium text-gray-700">
+          {label}
+        </Label>
+        <Input
+          name={name}
+          placeholder={`Enter ${label}`}
+          defaultValue={editingProduct?.[name]}
+        />
+      </div>
+    ))}
+
+    {/* Category Dropdown */}
+    <div className="space-y-1">
+      <Label className="text-sm font-medium text-gray-700">
+        Category
+      </Label>
+      <select
+        name="category"
+        defaultValue={editingProduct?.category || ""}
+        className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+        required
+      >
+        <option value="" disabled>
+          Select Category
+        </option>
+        {CATEGORY_OPTIONS.map((cat) => (
+          <option key={cat} value={cat}>
+            {cat}
+          </option>
+        ))}
+      </select>
+    </div>
+
+    {/* Price */}
+    <div className="space-y-1">
+      <Label className="text-sm font-medium text-gray-700">
+        Price (₹)
+      </Label>
+      <Input
+        name="price"
+        type="number"
+        placeholder="Enter Price"
+        defaultValue={editingProduct?.price}
+      />
+    </div>
+
+    {/* Original Price */}
+    <div className="space-y-1">
+      <Label className="text-sm font-medium text-gray-700">
+        Original Price (₹)
+      </Label>
+      <Input
+        name="originalPrice"
+        type="number"
+        placeholder="Enter Original Price"
+        defaultValue={editingProduct?.originalPrice}
+      />
+    </div>
+
+    {/* Description */}
+    <div className="col-span-2 space-y-1">
+      <Label className="text-sm font-medium text-gray-700">
+        Product Description
+      </Label>
+      <textarea
+        name="description"
+        defaultValue={editingProduct?.description || ""}
+        placeholder="Write a detailed product description..."
+        className="w-full min-h-[120px] rounded-md border border-input bg-background px-3 py-2 text-sm resize-none"
+      />
+    </div>
+
+    {/* Footer Buttons */}
+    <div className="col-span-2 flex justify-end gap-2 pt-4 border-t">
+      <Button
+        type="button"
+        variant="outline"
+        onClick={() => setIsProductDialogOpen(false)}
+      >
+        Cancel
+      </Button>
+      <Button type="submit">
+        {editingProduct ? "Update Product" : "Add Product"}
+      </Button>
+    </div>
+
+  </form>
+
+    </div>
+
+  </DialogContent>
+</Dialog>
+
     </div>
   );
 }

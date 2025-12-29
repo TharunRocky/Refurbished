@@ -39,11 +39,41 @@ export default function OrderSuccessPage() {
     };
 
     fetchOrder();
+    //sendOrderWhatsApp();
+   // NotifyUsers();
   }, [orderId]);
 
-  /* =====================
-     UI STATES
-  ===================== */
+
+  // const sendOrderWhatsApp = async () => {
+  //   await fetch("/api/orders/create", {
+  //     method: "POST",
+  //     headers: { "Content-Type": "application/json" },
+  //     body: JSON.stringify({
+  //       phone: "91xxxxx",
+  //       template: "hello_world",
+  //       variables: [
+  //         orderId,
+  //         "₹999",
+  //         "Cash on Delivery"
+  //       ]
+  //     })
+  //   });
+  // };
+
+   const NotifyUsers = async () => {
+    await fetch("/api/orders/create", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        orderId: "ORD12345",
+        customerName: "Raj",
+        customerPhone: "917799787548",
+        totalAmount: "999",
+        paymentMethod: "COD"
+      }
+      )
+    });
+  };
 
   if (!orderId) {
     return (
